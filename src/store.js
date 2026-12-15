@@ -10,13 +10,14 @@ const DEFAULTS = {
     huggingface: { token: '', username: '' },
     youtube: { apiKey: '', channel: '', refreshToken: '' },
     gmail: { clientId: '', clientSecret: '', refreshToken: '' },
-    obsidian: { vault: '' },
+    obsidian: { vault: '', notesAuto: false },
     anthropic: { apiKey: '', model: 'claude-opus-5-5' },
     pluginFiles: {}, // plugin file name -> true when the user turned it on
     plugins: {}, // plugin id -> { key: value } (non-secret settings)
     pluginSecrets: {}, // plugin id -> { key: value } (encrypted on disk like the other secrets)
   },
   items: [], // synced + manual items
+  notes: [], // personal Markdown notes (optionally linked to an Obsidian file)
   jobs: [],
   notified: {},
   reportNotes: {}, // week -> your notes

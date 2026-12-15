@@ -7,22 +7,25 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside>
-  <h1>Sched Hub</h1>
-  <nav id="nav">
-    <button data-view="agenda" class="on">Schedule</button>
+<header class="topbar">
+  <div class="brand"><span id="logo" class="logo"></span><span>Sched Hub</span></div>
+  <nav id="nav" class="tabs">
+    <button data-view="week" class="on">Week</button>
     <button data-view="month">Month</button>
     <button data-view="inbox">Inbox</button>
     <button data-view="jobs">Jobs</button>
+    <button data-view="notes">Notes</button>
     <button data-view="progress">Progress</button>
     <button data-view="chat">Ask Claude</button>
-    <button data-view="settings">Settings</button>
   </nav>
-  <h2>Sources</h2>
-  <div id="sources"></div>
-  <button id="syncAll" class="ghost">Sync now</button>
-</aside>
+  <div class="top-actions">
+    <button id="syncAll" class="icon-btn" title="Sync all sources"></button>
+    <button id="openSettings" class="icon-btn" title="Settings"></button>
+  </div>
+</header>
 <main id="main"></main>
+<div id="layer"></div>
+<script src="dateparse.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

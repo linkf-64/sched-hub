@@ -7,6 +7,7 @@ const { Store } = require('./src/store');
 const { mergeJobs } = require('./src/jobparser');
 const plugins = require('./src/plugins');
 const { Chat, MODELS, DEFAULT_MODEL } = require('./src/chat');
+const notes = require('./src/notes');
 
 const connectors = {
   gmail: require('./src/connectors/gmail'),
@@ -64,7 +65,40 @@ function writeOutputs() {
   } catch (e) {
     status.obsidian = { state: 'error', message: String(e.message || e) };
   }
+  try {
+    syncNotes();
+  } catch (e) {
+    status.notes = { state: 'error', message: String(e.message || e) };
+  }
 }
+
+// Two-way sync of notes linked to Obsidian files. Sends state only when something changed.
+function syncNotes() {
+  const d = store.data;
+  d.notes = Array.isArray(d.notes) ? d.notes : [];
+  const vault = d.settings.obsidian.vault;
+  if (!d.notes.some((n) => n.obsidian)) return;
+  if (!vault) {
+    status.notes = { state: 'skipped', message: 'No vault chosen' };
+    return;
+  }
+  try {
+    const r = notes.syncLinkedNotes(vault, d.notes);
+    status.notes = r.errors.length ? { state: 'error', message: r.errors.join('; ') } : { state: 'ok', at: Date.now() };
+    if (r.changed) {
+      store.save();
+      if (win && !win.isDestroyed()) win.webContents.send('state', publicState());
+    }
+  } catch (e) {
+    status.notes = { state: 'error', message: String(e.message || e) };
+  }
+}
+
+const clipNote = (n) => ({
+  title: String(n?.title ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200),
+  body: String(n?.body ?? '').slice(0, 200000),
+});
+const findNote = (id) => (typeof id === 'string' ? store.data.notes.find((n) => n.id === id) : null);
 
 function publicPlugins() {
   const s = store.data.settings;
@@ -96,6 +130,7 @@ function publicState() {
     models: MODELS.map(({ id, label }) => ({ id, label })),
     items: d.items,
     jobs: d.jobs,
+    notes: (d.notes || []).map((n) => ({ id: n.id, title: n.title, body: n.body, created: n.created, updated: n.updated, rev: n.rev || 0, linked: !!n.obsidian, file: n.obsidian?.rel || null, missing: !!n.obsidian?.missing })),
     reportNotes: d.reportNotes || {},
     reports: { 7: buildReport(d, 7), 30: buildReport(d, 30) },
     status,
@@ -106,7 +141,7 @@ function publicState() {
       github: { set: !!s.github.token },
       huggingface: { set: !!s.huggingface.token, username: s.huggingface.username },
       youtube: { set: !!s.youtube.apiKey, channel: s.youtube.channel, connected: !!s.youtube.refreshToken },
-      obsidian: { vault: s.obsidian.vault },
+      obsidian: { vault: s.obsidian.vault, notesAuto: !!s.obsidian.notesAuto },
       anthropic: { set: !!s.anthropic.apiKey, model: s.anthropic.model || DEFAULT_MODEL },
       gmail: { clientId: s.gmail.clientId, secretSet: !!s.gmail.clientSecret, connected: !!s.gmail.refreshToken, youtube: /youtube/.test(s.gmail.scope || '') },
     },
@@ -187,6 +222,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'), safeStorage);
+  if (!Array.isArray(store.data.notes)) store.data.notes = [];
   pluginsDir = path.join(app.getPath('userData'), 'plugins');
   reloadPlugins();
 
@@ -210,6 +246,7 @@ app.whenReady().then(() => {
     if (patch.gmail?.clientId !== undefined) s.gmail.clientId = patch.gmail.clientId.trim();
     take(s.gmail, 'clientSecret', patch.gmail?.clientSecret?.trim());
     if (patch.obsidian?.vault !== undefined) s.obsidian.vault = patch.obsidian.vault.trim();
+    if (typeof patch.obsidian?.notesAuto === 'boolean') s.obsidian.notesAuto = patch.obsidian.notesAuto;
     take(s.anthropic, 'apiKey', patch.anthropic?.apiKey?.trim());
     if (MODELS.some((m) => m.id === patch.anthropic?.model)) s.anthropic.model = patch.anthropic.model;
     store.save();
@@ -341,13 +378,153 @@ app.whenReady().then(() => {
       id: it.id || `manual:${Date.now()}`,
       title: String(it.title || '').slice(0, 200),
       detail: String(it.detail || '').slice(0, 500),
-      when: it.when || null,
+      when: it.when && Number.isFinite(Date.parse(it.when)) ? it.when : null,
+      allDay: !!it.allDay,
       kind: 'event',
       updated: Date.now(),
       priority: 1,
     });
     push();
   });
+  // Notes
+  ipcMain.handle('noteSave', (_e, n) => {
+    if (!n || typeof n !== 'object') return { ok: false, error: 'Invalid note.' };
+    const { title, body } = clipNote(n);
+    const now = Date.now();
+    const s = store.data.settings.obsidian;
+    let error = null;
+    let conflict = null;
+    let note;
+    if (n.id !== undefined && n.id !== null) {
+      // A save for a note that is gone (deleted while a save waited) must not bring it back.
+      note = findNote(n.id);
+      if (!note) return { ok: false, error: 'This note was deleted.' };
+      // The editor started from an older version (for example, a newer text came from Obsidian
+      // while the editor was open). Keep that newer text as a conflict copy, then save the edit.
+      if (typeof n.baseRev === 'number' && (note.rev || 0) !== n.baseRev && note.body !== body) {
+        try {
+          if (note.obsidian && !note.obsidian.missing) conflict = notes.writeConflictCopy(s.vault, note.obsidian.rel, note.body);
+          else {
+            const copy = { id: notes.newId(), title: `${note.title || 'Untitled'} (conflict)`, body: note.body, created: now, updated: now, rev: 1, obsidian: null, noAutoLink: true };
+            store.data.notes.push(copy);
+            conflict = copy.title;
+          }
+        } catch (e) {
+          return { ok: false, error: `Not saved: a newer version exists and could not be kept (${e.message || e}).` };
+        }
+      }
+      note.title = title;
+      note.body = body;
+      note.updated = now;
+      note.rev = (note.rev || 0) + 1;
+    } else {
+      note = { id: notes.newId(), title, body, created: now, updated: now, rev: 1, obsidian: null };
+      store.data.notes.push(note);
+    }
+    try {
+      if (note.obsidian) notes.pushLinkedNote(s.vault, note);
+      else if (s.notesAuto && s.vault && !note.noAutoLink) notes.linkNote(s.vault, note);
+    } catch (e) {
+      error = String(e.message || e); // the note is still saved in the app
+    }
+    store.save();
+    push();
+    return { ok: true, id: note.id, rev: note.rev, ...(error ? { error } : {}), ...(conflict ? { conflict } : {}) };
+  });
+  ipcMain.handle('noteDelete', (_e, id, alsoFile = false) => {
+    const note = findNote(id);
+    if (!note) return { ok: false, error: 'Note not found.' };
+    let error = null;
+    if (alsoFile === true && note.obsidian) {
+      try {
+        notes.trashNoteFile(store.data.settings.obsidian.vault, note.obsidian.rel);
+      } catch (e) {
+        error = String(e.message || e);
+      }
+    }
+    store.data.notes = store.data.notes.filter((x) => x !== note);
+    store.save();
+    push();
+    return error ? { ok: true, error } : { ok: true };
+  });
+  ipcMain.handle('noteLink', (_e, id) => {
+    const note = findNote(id);
+    if (!note) return { ok: false, error: 'Note not found.' };
+    if (note.obsidian) return { ok: true, file: note.obsidian.rel };
+    const vault = store.data.settings.obsidian.vault;
+    if (!vault) return { ok: false, error: 'Choose an Obsidian vault in Settings first.' };
+    try {
+      const file = notes.linkNote(vault, note);
+      delete note.noAutoLink;
+      store.save();
+      push();
+      return { ok: true, file };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  });
+  ipcMain.handle('noteUnlink', (_e, id) => {
+    const note = findNote(id);
+    if (!note) return { ok: false, error: 'Note not found.' };
+    note.obsidian = null;
+    note.noAutoLink = true; // "auto link" must not link it again on the next save
+    store.save();
+    push();
+    return { ok: true };
+  });
+  ipcMain.handle('notesVaultList', () => {
+    try {
+      return { ok: true, files: notes.listVaultNotes(store.data.settings.obsidian.vault) };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  });
+  ipcMain.handle('noteImport', (_e, rel) => {
+    const vault = store.data.settings.obsidian.vault;
+    try {
+      const abs = notes.resolveInVault(vault, rel);
+      const r = notes.toRel(vault, abs);
+      const have = store.data.notes.find((n) => n.obsidian && n.obsidian.rel === r);
+      if (have) return { ok: true, id: have.id };
+      const file = notes.readNoteFile(vault, r);
+      if (file.body.length > 200000) return { ok: false, error: 'This file is too large to import (max 200000 characters).' };
+      const now = Date.now();
+      const note = {
+        id: notes.newId(),
+        title: path.posix.basename(r, path.posix.extname(r)).slice(0, 200),
+        body: file.body,
+        created: now,
+        updated: now,
+        rev: 1,
+        obsidian: {
+          vault: notes.vaultId(vault),
+          rel: r,
+          syncedAt: now,
+          hash: notes.hash(file.body),
+          size: Buffer.byteLength(file.body),
+          title: path.posix.basename(r, path.posix.extname(r)).slice(0, 200),
+        },
+      };
+      store.data.notes.push(note);
+      store.save();
+      push();
+      return { ok: true, id: note.id };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  });
+  ipcMain.handle('noteOpenInObsidian', (_e, id) => {
+    const note = findNote(id);
+    if (!note?.obsidian) return { ok: false, error: 'This note is not linked to Obsidian.' };
+    try {
+      const abs = notes.resolveInVault(store.data.settings.obsidian.vault, note.obsidian.rel);
+      shell.openExternal(`obsidian://open?path=${encodeURIComponent(abs)}`);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  });
+
   ipcMain.handle('removeItem', (_e, id) => (store.removeItem(id), push()));
   ipcMain.handle('setDone', (_e, id, done) => (store.setDone(id, !!done), push()));
 
@@ -387,6 +564,13 @@ app.whenReady().then(() => {
   createWindow();
   schedule();
   setInterval(checkReminders, 30 * 1000);
+  setInterval(syncNotes, 60 * 1000);
+  let lastFocusSync = 0;
+  win.on('focus', () => {
+    if (Date.now() - lastFocusSync < 5000) return;
+    lastFocusSync = Date.now();
+    syncNotes();
+  });
   win.webContents.once('did-finish-load', () => syncAll());
 });
 

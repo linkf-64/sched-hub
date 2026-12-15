@@ -85,3 +85,11 @@ test('rss plugin reads RSS and Atom', async () => {
   const r = await rss.sync({ feeds: Object.keys(feeds).join(', ') }, { fetch });
   assert.deepStrictEqual(r.items.map((i) => [i.title, i.detail, i.url]), [['Post & one', 'Blog A', 'https://a.example/1'], ['Atom post', 'Blog B', 'https://b.example/2']]);
 });
+
+test('plugin items keep allDay and a valid end time', () => {
+  const [a, b] = sanitizeItems('cal', [
+    { id: '1', title: 'Holiday', when: '2026-12-20T00:00:00Z', allDay: true },
+    { id: '2', title: 'Call', when: '2026-12-20T10:00:00Z', end: 'nope' },
+  ]);
+  assert.deepStrictEqual([a.allDay, a.end, b.allDay, b.end], [true, null, false, null]);
+});
