@@ -11,6 +11,10 @@ const DEFAULTS = {
     youtube: { apiKey: '', channel: '', refreshToken: '' },
     gmail: { clientId: '', clientSecret: '', refreshToken: '' },
     obsidian: { vault: '' },
+    anthropic: { apiKey: '', model: 'claude-opus-5-5' },
+    pluginFiles: {}, // plugin file name -> true when the user turned it on
+    plugins: {}, // plugin id -> { key: value } (non-secret settings)
+    pluginSecrets: {}, // plugin id -> { key: value } (encrypted on disk like the other secrets)
   },
   items: [], // synced + manual items
   jobs: [],
@@ -27,7 +31,11 @@ const SECRET_FIELDS = [
   ['youtube', 'refreshToken'],
   ['gmail', 'clientSecret'],
   ['gmail', 'refreshToken'],
+  ['anthropic', 'apiKey'],
 ];
+
+const enc = (safe, v) => 'enc:' + safe.encryptString(v).toString('base64');
+const dec = (safe, v) => (typeof v === 'string' && v.startsWith('enc:') && safe ? safe.decryptString(Buffer.from(v.slice(4), 'base64')) : v);
 
 class Store {
   constructor(dir, safeStorage) {
@@ -40,12 +48,15 @@ class Store {
   load() {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      this.data = { ...structuredClone(DEFAULTS), ...raw, settings: { ...structuredClone(DEFAULTS).settings, ...raw.settings } };
+      const def = structuredClone(DEFAULTS).settings;
+      const rs = raw.settings || {};
+      this.data = { ...structuredClone(DEFAULTS), ...raw, settings: { ...def, ...rs, anthropic: { ...def.anthropic, ...rs.anthropic } } };
+      const st = this.data.settings;
       for (const [a, b] of SECRET_FIELDS) {
-        const v = this.data.settings[a]?.[b];
-        if (typeof v === 'string' && v.startsWith('enc:') && this.safe) {
-          this.data.settings[a][b] = this.safe.decryptString(Buffer.from(v.slice(4), 'base64'));
-        }
+        if (st[a]?.[b]) st[a][b] = dec(this.safe, st[a][b]);
+      }
+      for (const vals of Object.values(st.pluginSecrets || {})) {
+        for (const k of Object.keys(vals)) vals[k] = dec(this.safe, vals[k]);
       }
     } catch {
       /* first run */
@@ -57,7 +68,10 @@ class Store {
     if (this.safe) {
       for (const [a, b] of SECRET_FIELDS) {
         const v = out.settings[a]?.[b];
-        if (v) out.settings[a][b] = 'enc:' + this.safe.encryptString(v).toString('base64');
+        if (v) out.settings[a][b] = enc(this.safe, v);
+      }
+      for (const vals of Object.values(out.settings.pluginSecrets || {})) {
+        for (const k of Object.keys(vals)) if (vals[k]) vals[k] = enc(this.safe, vals[k]);
       }
     }
     fs.mkdirSync(path.dirname(this.file), { recursive: true });

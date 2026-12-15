@@ -63,3 +63,17 @@ input.wide { flex: 1; min-width: 180px; }
 .stat .lbl { color: var(--mute); font-size: 12px; }
 .stat .sub { color: var(--mute); font-size: 11px; }
 textarea.notes { width: 100%; max-width: 760px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; }
+button:disabled { opacity: .5; cursor: default; }
+.warn { color: #d29922; font-size: 12px; max-width: 640px; margin: 4px 0; }
+.plugin { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; max-width: 680px; }
+.plugin.off { opacity: .75; }
+.plugin .form { margin-top: 8px; }
+.plugin-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.switch { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.chat { display: flex; flex-direction: column; height: calc(100vh - 40px); max-width: 820px; }
+.chat .log { flex: 1; overflow: auto; margin: 8px 0; }
+.msg { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.msg.user { border-left: 3px solid var(--accent); }
+.msg .who { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+.msg .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg .text.pending:empty::after { content: '…'; color: var(--mute); }

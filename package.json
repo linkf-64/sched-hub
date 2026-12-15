@@ -1,6 +1,6 @@
 {
   "name": "sched-hub",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One schedule for email, GitHub, Hugging Face, YouTube and job applications",
   "main": "main.js",
   "author": {
@@ -33,6 +33,7 @@
       "renderer/**",
       "src/**",
       "plugin/**",
+      "examples/**",
       "package.json",
       "LICENSE"
     ],
@@ -41,7 +42,9 @@
       "output": "dist"
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Office",
       "icon": "build/icon.png",
       "maintainer": "linkf-64 <358573309+linkf-64@users.noreply.github.com>"
@@ -59,5 +62,8 @@
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
   }
 }

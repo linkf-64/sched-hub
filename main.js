@@ -5,6 +5,8 @@ const { exportToVault } = require('./src/obsidian');
 const { buildReport } = require('./src/report');
 const { Store } = require('./src/store');
 const { mergeJobs } = require('./src/jobparser');
+const plugins = require('./src/plugins');
+const { Chat, MODELS, DEFAULT_MODEL } = require('./src/chat');
 
 const connectors = {
   gmail: require('./src/connectors/gmail'),
@@ -16,6 +18,23 @@ const connectors = {
 let win;
 let store;
 let timer;
+let pluginsDir;
+let loaded = { plugins: new Map(), files: [] };
+const chat = new Chat();
+
+function reloadPlugins() {
+  loaded = plugins.loadPlugins(pluginsDir, store.data.settings.pluginFiles);
+  // Drop items of plugins that are no longer active.
+  const active = new Set(loaded.plugins.keys());
+  store.data.items = store.data.items.filter((i) => !i.id.startsWith('plugin:') || active.has(i.source));
+  for (const k of Object.keys(status)) if (!connectors[k] && !plugins.BUILT_IN.has(k) && !active.has(k)) delete status[k];
+  store.save();
+}
+
+function pluginConfig(id) {
+  const s = store.data.settings;
+  return { ...(s.plugins[id] || {}), ...(s.pluginSecrets[id] || {}) };
+}
 const status = {}; // per source: { state: 'ok'|'error'|'skipped'|'syncing', message }
 
 function push() {
@@ -47,11 +66,34 @@ function writeOutputs() {
   }
 }
 
+function publicPlugins() {
+  const s = store.data.settings;
+  return loaded.files.map((f) => {
+    const p = f.id && loaded.plugins.get(f.id);
+    if (!p) return { file: f.file, enabled: f.enabled, error: f.error || null };
+    const vals = s.plugins[p.id] || {};
+    const secrets = s.pluginSecrets[p.id] || {};
+    return {
+      file: f.file,
+      enabled: true,
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      color: p.color,
+      // Secret values never go to the page, only whether they are set.
+      settings: p.settings.map((x) => (x.secret ? { ...x, set: !!secrets[x.key] } : { ...x, value: vals[x.key] ?? '' })),
+    };
+  });
+}
+
 function publicState() {
   const d = store.data;
   // Never send secrets to the page, only whether they are set.
   const s = d.settings;
   return {
+    plugins: publicPlugins(),
+    pluginsDir,
+    models: MODELS.map(({ id, label }) => ({ id, label })),
     items: d.items,
     jobs: d.jobs,
     reportNotes: d.reportNotes || {},
@@ -65,6 +107,7 @@ function publicState() {
       huggingface: { set: !!s.huggingface.token, username: s.huggingface.username },
       youtube: { set: !!s.youtube.apiKey, channel: s.youtube.channel, connected: !!s.youtube.refreshToken },
       obsidian: { vault: s.obsidian.vault },
+      anthropic: { set: !!s.anthropic.apiKey, model: s.anthropic.model || DEFAULT_MODEL },
       gmail: { clientId: s.gmail.clientId, secretSet: !!s.gmail.clientSecret, connected: !!s.gmail.refreshToken, youtube: /youtube/.test(s.gmail.scope || '') },
     },
   };
@@ -74,7 +117,8 @@ async function syncSource(name) {
   status[name] = { state: 'syncing' };
   push();
   try {
-    const r = await connectors[name].sync(store.data.settings);
+    const plugin = loaded.plugins.get(name);
+    const r = plugin ? await plugins.runPlugin(plugin, pluginConfig(name)) : await connectors[name].sync(store.data.settings);
     if (r.skipped) {
       status[name] = { state: 'skipped', message: 'Not set up' };
     } else {
@@ -96,7 +140,7 @@ async function syncSource(name) {
   push();
 }
 
-const syncAll = () => Promise.all(Object.keys(connectors).map(syncSource));
+const syncAll = () => Promise.all([...Object.keys(connectors), ...loaded.plugins.keys()].map(syncSource));
 
 function schedule() {
   clearInterval(timer);
@@ -143,6 +187,8 @@ function createWindow() {
 
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'), safeStorage);
+  pluginsDir = path.join(app.getPath('userData'), 'plugins');
+  reloadPlugins();
 
   ipcMain.handle('state', () => publicState());
   ipcMain.handle('sync', async (_e, name) => (name ? syncSource(name) : syncAll()));
@@ -164,6 +210,8 @@ app.whenReady().then(() => {
     if (patch.gmail?.clientId !== undefined) s.gmail.clientId = patch.gmail.clientId.trim();
     take(s.gmail, 'clientSecret', patch.gmail?.clientSecret?.trim());
     if (patch.obsidian?.vault !== undefined) s.obsidian.vault = patch.obsidian.vault.trim();
+    take(s.anthropic, 'apiKey', patch.anthropic?.apiKey?.trim());
+    if (MODELS.some((m) => m.id === patch.anthropic?.model)) s.anthropic.model = patch.anthropic.model;
     store.save();
     schedule();
     push();
@@ -191,6 +239,61 @@ app.whenReady().then(() => {
     shell.openExternal(`obsidian://open?path=${encodeURIComponent(file)}`);
     return true;
   });
+
+  // Plugins
+  ipcMain.handle('setPluginEnabled', (_e, file, on) => {
+    if (!loaded.files.some((f) => f.file === file)) return;
+    if (on) store.data.settings.pluginFiles[file] = true;
+    else delete store.data.settings.pluginFiles[file];
+    reloadPlugins();
+    push();
+    if (on) for (const id of loaded.plugins.keys()) syncSource(id);
+  });
+  ipcMain.handle('savePlugin', (_e, id, values) => {
+    const p = loaded.plugins.get(id);
+    if (!p || !values || typeof values !== 'object') return;
+    const s = store.data.settings;
+    s.plugins[id] = s.plugins[id] || {};
+    s.pluginSecrets[id] = s.pluginSecrets[id] || {};
+    for (const f of p.settings) {
+      const v = values[f.key];
+      if (typeof v !== 'string') continue;
+      if (f.secret) {
+        if (v.trim()) s.pluginSecrets[id][f.key] = v.trim().slice(0, 4000); // blank keeps the old value
+      } else {
+        s.plugins[id][f.key] = v.trim().slice(0, 4000);
+      }
+    }
+    store.save();
+    syncSource(id);
+  });
+  ipcMain.handle('clearPluginSecret', (_e, id, key) => {
+    if (store.data.settings.pluginSecrets[id]) delete store.data.settings.pluginSecrets[id][key];
+    store.save();
+    push();
+  });
+  ipcMain.handle('reloadPlugins', () => {
+    reloadPlugins();
+    push();
+    syncAll();
+  });
+  ipcMain.handle('openPluginsFolder', () => shell.openPath(pluginsDir));
+  ipcMain.handle('installExamples', () => {
+    const added = plugins.installExamples(path.join(__dirname, 'examples', 'plugins'), pluginsDir);
+    reloadPlugins();
+    push();
+    return added;
+  });
+
+  // Ask Claude
+  const chatEmit = (ev) => win && !win.isDestroyed() && win.webContents.send('chat', ev);
+  ipcMain.handle('chatSend', (_e, text) => {
+    if (typeof text !== 'string' || !text.trim()) return;
+    const s = store.data.settings.anthropic;
+    chat.send(text, { apiKey: s.apiKey, model: s.model || DEFAULT_MODEL, getData: () => store.data, emit: chatEmit });
+  });
+  ipcMain.handle('chatStop', () => chat.stop());
+  ipcMain.handle('chatClear', () => chat.clear());
 
   ipcMain.handle('pickVault', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choose your Obsidian vault folder', properties: ['openDirectory'] });

@@ -9,6 +9,7 @@ Sched Hub is a desktop app. It shows one schedule and one inbox for these source
 | Hugging Face | Your models, spaces and datasets, and open discussions on them. |
 | YouTube | Your uploads, scheduled videos and streams, and recent comments. |
 | Manual | Events and job applications that you add yourself. |
+| Plugins | Any other source. Example plugins for RSS feeds and iCal calendars are included. |
 
 Sched Hub also has these functions:
 
@@ -16,11 +17,14 @@ Sched Hub also has these functions:
 - Reminders. The app shows a desktop notification before a dated item starts.
 - Progress reports for 7 and 30 days.
 - Optional export to an Obsidian vault.
-- An optional Claude Code plugin. Claude can then read your schedule.
+- **Ask Claude**: an optional chat in the app. Claude reads your schedule, inbox and jobs, and answers questions about them.
+- **Source plugins**: add a new source with one JavaScript file.
+- An optional Claude Code plugin. Claude Code can then read your schedule.
 
 ## Privacy
 
 - All data stays on your computer. Sched Hub has no server and no telemetry.
+- Exception: when you use **Ask Claude**, the app sends your question, and the items that Claude asks for, to the Anthropic API.
 - Sched Hub only reads. It does not send email, post or change data on any service.
 - You use your own tokens and your own Google OAuth client. The repository holds no keys.
 - The app encrypts tokens with your system keyring when a keyring is available.
@@ -110,6 +114,85 @@ For public YouTube data only, you can use an API key and a channel handle. Then 
 ### Obsidian (optional)
 
 Choose your vault folder in **Settings**. Sched Hub writes notes only into `<vault>/Sched Hub/`.
+
+## Ask Claude (optional)
+
+The **Ask Claude** view is a chat with Claude inside the app. Claude can read your schedule, inbox and job applications with three read-only tools. Claude cannot send email or change any item.
+
+1. Get an API key at <https://console.anthropic.com/>.
+2. Paste the key in **Settings > Ask Claude (Anthropic API)**.
+3. Choose a model. Claude Opus 5.5 gives the best answers. Sonnet 5.5 and Haiku 5.5 are faster and cost less.
+4. Click **Save and sync**.
+5. Open **Ask Claude** and type a question, for example "What is on this week?".
+
+Each message is billed to your Anthropic account. The app sends nothing to Anthropic until you send a message.
+The chat history stays in memory only. It is gone when you close the app or click **New chat**.
+
+## Source plugins
+
+A source plugin adds a new source to Sched Hub. A plugin is one JavaScript file in the plugins folder:
+
+- Linux: `~/.config/sched-hub/plugins/`
+- Windows: `%APPDATA%\sched-hub\plugins\`
+- macOS: `~/Library/Application Support/sched-hub/plugins/`
+
+> **Warning:** A plugin is a program. It runs with full access to your files and the network. Turn on only plugins from people you trust, and read the code first.
+
+### Use a plugin
+
+1. Open **Settings** and go to **Plugins**.
+2. Click **Add example plugins**, or put a `.js` file in the plugins folder and click **Reload plugins**.
+3. Read the plugin code.
+4. Turn on the plugin. The app runs a plugin file only after you turn it on.
+5. Fill in the plugin settings and click **Save and sync**.
+
+The example plugins are in [`examples/plugins/`](examples/plugins):
+
+| Plugin | What it shows | Settings |
+|---|---|---|
+| `rss.js` | New posts from up to 10 RSS or Atom feeds, in the Inbox. | Feed URLs, days to show |
+| `ical.js` | Events from an iCal (`.ics`) link, in the Schedule. Works with Google Calendar, Outlook and Proton. Repeating events show only their first date. | iCal link (stored encrypted), days ahead |
+
+### Write a plugin
+
+A plugin file exports an object. Example:
+
+```js
+module.exports = {
+  id: 'my-source',            // 2-32 characters: a-z, 0-9 and -
+  name: 'My Source',          // shown in the app
+  description: 'What it shows.',
+  color: '#33aaff',           // optional, #hex only
+  settings: [                 // optional, shown in Settings
+    { key: 'token', label: 'API token', secret: true },  // secret: stored encrypted, never shown again
+    { key: 'user', label: 'Username', placeholder: 'alice' },
+  ],
+  // config holds the settings values. helpers.fetch is the standard fetch().
+  async sync(config, { fetch }) {
+    if (!config.token) return { skipped: true };  // not set up yet
+    return {
+      items: [
+        {
+          id: 'unique-id',                    // unique inside this plugin
+          title: 'Something to do',
+          detail: 'One line of detail',
+          url: 'https://example.com/item',    // optional, http(s) only
+          when: '2026-12-20T10:00:00Z',       // optional: a date puts it in the Schedule
+          priority: 1,                        // 0 low, 1 normal, 2 high
+          updated: Date.now(),                // optional, for sorting
+        },
+      ],
+    };
+  },
+};
+```
+
+Rules that the app applies:
+
+- `sync()` must finish in 60 seconds.
+- The app keeps up to 500 items for each plugin.
+- The app removes `url` values that do not start with `http://` or `https://`.
+- If `sync()` throws an error, the app shows the error message in **Settings > Plugins**.
 
 ## Claude Code plugin (optional)
 

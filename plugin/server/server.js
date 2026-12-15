@@ -31,8 +31,8 @@ const TOOLS = {
     },
   },
   get_inbox: {
-    description: 'List undated items: unread email, GitHub work, Hugging Face and YouTube activity. Highest priority first.',
-    inputSchema: { type: 'object', properties: { source: { type: 'string', enum: ['gmail', 'github', 'huggingface', 'youtube', 'manual'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
+    description: 'List undated items: unread email, GitHub work, Hugging Face and YouTube activity, plugin items. Highest priority first.',
+    inputSchema: { type: 'object', properties: { source: { type: 'string', description: 'gmail, github, huggingface, youtube, manual or a plugin id' }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
     run(a) {
       const s = load();
       const list = s.items.filter((i) => !i.when && !i.done && (!a.source || i.source === a.source))
