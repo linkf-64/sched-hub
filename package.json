@@ -1,6 +1,6 @@
 {
   "name": "sched-hub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One schedule for email, GitHub, Hugging Face, YouTube and job applications",
   "main": "main.js",
   "author": {
