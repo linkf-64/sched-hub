@@ -30,4 +30,11 @@ contextBridge.exposeInMainWorld('api', {
   chatStop: () => ipcRenderer.invoke('chatStop'),
   chatClear: () => ipcRenderer.invoke('chatClear'),
   onChat: (cb) => ipcRenderer.on('chat', (_e, ev) => cb(ev)),
+  noteSave: (note) => ipcRenderer.invoke('noteSave', note),
+  noteDelete: (id, alsoFile) => ipcRenderer.invoke('noteDelete', id, alsoFile),
+  noteLink: (id) => ipcRenderer.invoke('noteLink', id),
+  noteUnlink: (id) => ipcRenderer.invoke('noteUnlink', id),
+  notesVaultList: () => ipcRenderer.invoke('notesVaultList'),
+  noteImport: (rel) => ipcRenderer.invoke('noteImport', rel),
+  noteOpenInObsidian: (id) => ipcRenderer.invoke('noteOpenInObsidian', id),
 });

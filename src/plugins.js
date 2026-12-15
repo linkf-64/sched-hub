@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const BUILT_IN = new Set(['gmail', 'github', 'huggingface', 'youtube', 'manual', 'obsidian', 'snapshot', 'chat']);
+const BUILT_IN = new Set(['gmail', 'github', 'huggingface', 'youtube', 'manual', 'obsidian', 'snapshot', 'chat', 'notes']);
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
 const KEY_RE = /^[A-Za-z][\w]{0,39}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
@@ -97,6 +97,8 @@ function sanitizeItems(pluginId, raw) {
       detail: clip(it.detail, 500),
       url,
       when: validWhen(it.when),
+      end: it.when ? validWhen(it.end) : null,
+      allDay: !!it.allDay,
       updated,
       priority: Math.min(Math.max(Math.round(Number(it.priority) || 0), 0), 2),
     });

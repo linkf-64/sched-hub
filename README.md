@@ -16,6 +16,9 @@ Sched Hub also has these functions:
 - A job tracker. It finds your applications in your email and shows their status.
 - Reminders. The app shows a desktop notification before a dated item starts.
 - Progress reports for 7 and 30 days.
+- A week grid: one row per source, one column per day, and a "To do" row for undated urgent items.
+- Quick add: type an event, then pick a date from a search box ("tomorrow 3pm", "fri", "20 dec"). The app never asks you to type dd/mm/yyyy.
+- **Notes**: write notes in the app. You can link any note to your Obsidian vault, and the app keeps both copies the same.
 - Optional export to an Obsidian vault.
 - **Ask Claude**: an optional chat in the app. Claude reads your schedule, inbox and jobs, and answers questions about them.
 - **Source plugins**: add a new source with one JavaScript file.
@@ -114,6 +117,23 @@ For public YouTube data only, you can use an API key and a channel handle. Then 
 ### Obsidian (optional)
 
 Choose your vault folder in **Settings**. Sched Hub writes notes only into `<vault>/Sched Hub/`.
+
+## Notes and Obsidian
+
+Open the **Notes** tab to write notes. The app saves each note while you type.
+
+To use Obsidian, first choose your vault in **Settings > Obsidian**. Then you can:
+
+- Click **Send to Obsidian** on a note. The app writes it to `<vault>/Sched Hub/Notes/<title>.md`.
+- Click **Import from Obsidian** and search for any note in your vault.
+- Turn on **Save new notes to Obsidian automatically**.
+
+A linked note stays the same in both places. The app checks for changes every minute and when you go back to the app window.
+
+- If you change a note in the app and in Obsidian at the same time, the app keeps both versions. The other version goes into a file named `<title> (conflict <date time>).md`.
+- If you rename or move the file in Obsidian, the app follows it.
+- If you delete the file in Obsidian, the app does not write it again. The note stays in the app, and the app shows "File not found".
+- When you delete a note, you can also move its file to Obsidian's trash folder (`.trash`). The app never deletes vault files permanently.
 
 ## Ask Claude (optional)
 
