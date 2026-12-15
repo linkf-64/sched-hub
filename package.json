@@ -1,0 +1,63 @@
+{
+  "name": "sched-hub",
+  "version": "0.1.0",
+  "description": "One schedule for email, GitHub, Hugging Face, YouTube and job applications",
+  "main": "main.js",
+  "author": {
+    "name": "linkf-64",
+    "email": "358573309+linkf-64@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/linkf-64/sched-hub",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/linkf-64/sched-hub.git"
+  },
+  "desktopName": "sched-hub.desktop",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux AppImage",
+    "dist:deb": "electron-builder --linux deb",
+    "dist:win": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "license": "MIT",
+  "build": {
+    "appId": "io.github.linkf-64.sched-hub",
+    "productName": "Sched Hub",
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.svg",
+      "renderer/**",
+      "src/**",
+      "plugin/**",
+      "package.json",
+      "LICENSE"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "maintainer": "linkf-64 <358573309+linkf-64@users.noreply.github.com>"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

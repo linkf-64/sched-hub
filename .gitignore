@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Local, machine-specific files. They hold absolute paths.
+/.mcp.json
+/sched-hub.desktop
+.claude/settings.local.json
+
+# Never commit app data or secrets.
+data.json
+snapshot.json
+.env
+.env.*

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sched Hub
+Comment=Schedule for email, GitHub, Hugging Face, YouTube and job applications
+Exec=@ELECTRON@ --no-sandbox @APPDIR@
+Path=@APPDIR@
+Icon=@APPDIR@/icon.svg
+Terminal=false
+Categories=Office;Calendar;
+StartupWMClass=sched-hub

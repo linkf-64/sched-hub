@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Sched Hub</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <h1>Sched Hub</h1>
+  <nav id="nav">
+    <button data-view="agenda" class="on">Schedule</button>
+    <button data-view="month">Month</button>
+    <button data-view="inbox">Inbox</button>
+    <button data-view="jobs">Jobs</button>
+    <button data-view="progress">Progress</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <h2>Sources</h2>
+  <div id="sources"></div>
+  <button id="syncAll" class="ghost">Sync now</button>
+</aside>
+<main id="main"></main>
+<script src="app.js"></script>
+</body>
+</html>

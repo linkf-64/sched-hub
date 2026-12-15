@@ -1,0 +1,6 @@
+{
+  "name": "sched-hub",
+  "version": "0.1.0",
+  "description": "Read your Sched Hub schedule, inbox and job applications from Claude Code.",
+  "author": { "name": "Sched Hub" }
+}
