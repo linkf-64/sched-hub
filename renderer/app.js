@@ -12,7 +12,7 @@ const BUILT_IN_SOURCES = [
 const BUILT_IN_IDS = new Set(BUILT_IN_SOURCES.map(([id]) => id));
 const sources = () => [...BUILT_IN_SOURCES, ...(S?.plugins || []).filter((p) => p.id).map((p) => [p.id, p.name])];
 const sourceName = (id) => sources().find(([s]) => s === id)?.[1] || id;
-const SITE_COLOR = { indeed: 'var(--indeed)', seek: 'var(--seek)', linkedin: 'var(--linkedin)', other: 'var(--mute)' };
+const JOB_SITES = new Map([['seek', 'Seek'], ['indeed', 'Indeed'], ['linkedin', 'LinkedIn'], ['other', 'Other']]);
 const JOB_STATUSES = ['applied', 'viewed', 'interview', 'offer', 'rejected'];
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -379,11 +379,11 @@ function itemPop(it, anchor) {
 
 // A list row for Inbox, day lists and reports.
 function itemRow(it, showTime) {
-  const tag = h('div', { class: 'tag' });
-  tag.style.background = srcColor(it.source);
+  const source = sourceName(it.source);
   return h('div', { class: 'row' + (it.done ? ' done' : '') },
-    tag,
-    h('div', { class: 'body' }, h('div', { class: 'title' }, it.title), h('div', { class: 'sub' }, it.detail || sourceName(it.source))),
+    h('div', { class: 'body' },
+      h('div', { class: 'title' }, it.title),
+      h('div', { class: 'sub' }, it.detail ? `${source} · ${it.detail}` : source)),
     showTime && it.when ? h('div', { class: 'time' }, timeText(it)) : null,
     it.url ? h('button', { class: 'link', onclick: () => api.open(it.url) }, 'Open') : null,
     h('button', { class: 'link', onclick: () => api.setDone(it.id, !it.done) }, it.done ? 'Undo' : 'Done'),
@@ -539,11 +539,11 @@ function avatar(name, color) {
 // Small event card in the week grid and month grid.
 function card(it, withTime) {
   const c = srcColor(it.source);
-  const el = h('div', { class: 'card' + (it.done ? ' done' : ''), title: it.detail ? `${it.title}\n${it.detail}` : it.title },
-    withTime ? h('div', { class: 'card-time' }, timeText(it)) : null,
-    h('div', { class: 'card-title' }, it.title));
+  const description = [it.title, sourceName(it.source), it.detail].filter(Boolean).join('\n');
+  const el = h('button', { type: 'button', class: 'card' + (it.done ? ' done' : ''), title: description },
+    withTime ? h('span', { class: 'card-time' }, timeText(it)) : null,
+    h('span', { class: 'card-title' }, it.title));
   el.style.background = tint(c);
-  el.style.borderLeftColor = c;
   el.addEventListener('click', (e) => { e.stopPropagation(); itemPop(it, el); });
   return el;
 }
@@ -619,9 +619,9 @@ function renderInbox() {
   const out = [
     h('div', { class: 'page-head' },
       h('div', { class: 'row-head' }, h('h2', {}, 'Inbox'), h('div', { class: 'grow' }), sourceFilter()),
-      h('div', { class: 'note' }, 'Unread email, GitHub work and your Hugging Face and YouTube activity. Highest priority first.')),
+      h('div', { class: 'note' }, 'Items without a date, highest priority first. Done items are at the end.')),
   ];
-  if (!undated.length) out.push(h('div', { class: 'empty' }, 'No items. Open Settings to connect a source.'));
+  if (!undated.length) out.push(h('div', { class: 'empty' }, 'No undated items match this view.'));
   return out.concat(h('div', { class: 'list' }, ...undated.map((i) => itemRow(i))));
 }
 
@@ -631,7 +631,7 @@ function renderInbox() {
 
 function renderJobs() {
   const jobs = S.jobs;
-  const site = h('select', {}, ...['seek', 'indeed', 'linkedin', 'other'].map((s) => h('option', { value: s }, s)));
+  const site = h('select', { ariaLabel: 'Job site' }, ...Array.from(JOB_SITES, ([id, name]) => h('option', { value: id }, name)));
   const company = h('input', { placeholder: 'Company' });
   const title = h('input', { class: 'wide', placeholder: 'Role' });
   const add = () => {
@@ -643,22 +643,19 @@ function renderJobs() {
   title.addEventListener('keydown', (e) => e.key === 'Enter' && add());
   const out = [
     h('div', { class: 'page-head' }, h('h2', {}, 'Job applications'),
-      h('div', { class: 'note' }, 'Built from your Indeed, Seek and LinkedIn emails (last 90 days). You can also add one by hand and change any status.')),
-    h('div', { class: 'bar panel' }, site, company, title, h('button', { class: 'primary', onclick: add }, 'Add')),
+      h('div', { class: 'note' }, 'Gmail sync checks the last 90 days for application emails from Indeed, Seek, and LinkedIn.')),
+    h('div', { class: 'bar' }, site, company, title, h('button', { class: 'primary', onclick: add }, 'Add application')),
   ];
   const board = h('div', { class: 'board' }, ...JOB_STATUSES.map((st) => {
     const col = jobs.filter((j) => j.status === st).sort((a, b) => b.date - a.date);
-    return h('div', { class: 'col' }, h('h4', {}, st, h('span', { class: 'count' }, col.length)), ...col.map((j) => {
-      const c = h('div', { class: 'jcard' },
+    return h('div', { class: 'col' }, h('h4', {}, st, h('span', { class: 'count' }, col.length)), ...col.map((j) =>
+      h('div', { class: 'jcard' },
         h('div', { class: 'jt' }, j.title || '(no title)'),
-        h('div', { class: 'sub' }, `${j.company} · ${j.site} · ${new Date(j.date).toLocaleDateString([], { day: 'numeric', month: 'short' })}`),
+        h('div', { class: 'sub' }, `${j.company} · ${JOB_SITES.get(j.site) || j.site} · ${new Date(j.date).toLocaleDateString([], { day: 'numeric', month: 'short' })}`),
         h('div', { class: 'jacts' },
           h('select', { onchange: (e) => api.setJobStatus(j.id, e.target.value) }, ...JOB_STATUSES.map((s) => h('option', { value: s, selected: s === j.status }, s))),
           j.url ? h('button', { class: 'link', onclick: () => api.open(j.url) }, 'Email') : null,
-          h('button', { class: 'link', onclick: () => api.removeJob(j.id) }, 'Remove')));
-      c.style.borderLeftColor = SITE_COLOR[j.site] || SITE_COLOR.other;
-      return c;
-    }));
+          h('button', { class: 'link', onclick: () => api.removeJob(j.id) }, 'Remove')))));
   }));
   out.push(board);
   return out;
@@ -948,10 +945,8 @@ function renderProgress() {
     if (!list.length) return;
     out.push(h('h3', {}, `${title} (${list.length})`));
     for (const j of list.slice(0, 25)) {
-      const tag = h('div', { class: 'tag' });
-      tag.style.background = SITE_COLOR[j.site] || SITE_COLOR.other;
-      out.push(h('div', { class: 'row' }, tag,
-        h('div', { class: 'body' }, h('div', { class: 'title' }, j.title || '(no title)'), h('div', { class: 'sub' }, `${j.company} · ${j.site}`)),
+      out.push(h('div', { class: 'row' },
+        h('div', { class: 'body' }, h('div', { class: 'title' }, j.title || '(no title)'), h('div', { class: 'sub' }, `${j.company} · ${JOB_SITES.get(j.site) || j.site}`)),
         h('div', { class: 'time' }, fmt(j.eventDate))));
     }
   };

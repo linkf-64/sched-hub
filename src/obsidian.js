@@ -25,7 +25,7 @@ function agenda(items) {
 function inbox(items) {
   const list = items.filter((i) => !i.when && !i.done).sort((a, b) => (b.priority - a.priority) || (b.updated - a.updated));
   const out = ['---', 'tags: [sched-hub]', `updated: ${new Date().toISOString()}`, '---', '# Inbox', ''];
-  for (const it of list) out.push(`- [ ] ${link(it.title, it.url)} — ${line(it.detail)} (${it.source})`);
+  for (const it of list) out.push(`- [ ] ${link(it.title, it.url)}${it.detail ? `: ${line(it.detail)}` : ''} (${it.source})`);
   if (!list.length) out.push('Empty.');
   return out.join('\n') + '\n';
 }

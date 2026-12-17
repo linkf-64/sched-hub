@@ -18,10 +18,10 @@ Sched Hub also has these functions:
 - Progress reports for 7 and 30 days.
 - A week grid: one row per source, one column per day, and a "To do" row for undated urgent items.
 - Quick add: type an event, then pick a date from a search box ("tomorrow 3pm", "fri", "20 dec"). The app never asks you to type dd/mm/yyyy.
-- **Notes**: write notes in the app. You can link any note to your Obsidian vault, and the app keeps both copies the same.
+- Notes in the app. You can link any note to your Obsidian vault, and the app keeps both copies the same.
 - Optional export to an Obsidian vault.
-- **Ask Claude**: an optional chat in the app. Claude reads your schedule, inbox and jobs, and answers questions about them.
-- **Source plugins**: add a new source with one JavaScript file.
+- An optional chat with Claude. It reads your schedule, inbox and jobs, and answers questions about them.
+- Source plugins. One JavaScript file adds a new source.
 - An optional Claude Code plugin. Claude Code can then read your schedule.
 
 ## Privacy
